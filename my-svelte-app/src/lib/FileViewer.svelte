@@ -1,8 +1,26 @@
 <script>
   import { supabase } from './supabase';
   import { unlockedPlatforms, platformData } from './store.js';
+  import { onMount } from 'svelte';
 
   export let selectedPlatform;
+
+  let userCode = '';
+  let showCodePopup = false;
+
+  let deleteCode = "";
+  let isDeleting = false;
+  let deleteSuccess = false;
+  let deleteError = "";
+
+  onMount(() => {
+    userCode = localStorage.getItem('userCode');
+    if (!userCode) {
+      userCode = Math.random().toString(16).slice(2, 8); // e.g. "4a2f8c"
+      localStorage.setItem('userCode', userCode);
+    }
+    deleteCode = userCode;
+  });
 
   $: if (selectedPlatform) {
     errorMsg = '';
@@ -162,47 +180,23 @@
     saveError = "";
 
     try {
-      const updateCounts = async (tableName, conflictColumn, dataArray) => {
-        // If the user had no data for this category, we log "None" to track zero-counts
-        const itemsToProcess = dataArray.length > 0 ? dataArray : ["None"];
-        const chunkSize = 100; // Smaller chunks for the read-modify-write cycle
-        
-        for (let i = 0; i < itemsToProcess.length; i += chunkSize) {
-          const chunk = itemsToProcess.slice(i, i + chunkSize);
-          
-          // 1. Fetch existing records to get their current count
-          const { data: existingRecords, error: fetchError } = await supabase
-            .from(tableName)
-            .select(`${conflictColumn}, count, platform`)
-            .eq('platform', selectedPlatform)
-            .in(conflictColumn, chunk);
-            
-          if (fetchError) throw fetchError;
-          
-          const existingMap = new Map((existingRecords || []).map(r => [r[conflictColumn], r.count || 0]));
-          
-          // 2. Prepare upsert payload with incremented count
-          const dataToUpsert = chunk.map(item => ({
-            [conflictColumn]: item,
-            platform: selectedPlatform,
-            count: (existingMap.get(item) || 0) + 1
-          }));
-          
-          // 3. Upsert the new counts
-          const { error: upsertError } = await supabase
-            .from(tableName)
-            .upsert(dataToUpsert, { onConflict: `${conflictColumn},platform` });
-            
-          if (upsertError) throw upsertError;
-        }
-      };
+      if (!userCode) {
+        throw new Error("User code not found.");
+      }
 
-      // Update all three tables with counts
-      await updateCounts('advertisers_using_data', 'name', advertisersUsingData);
-      await updateCounts('advertisers_interacted_with', 'name', advertisersInteractedWith);
-      await updateCounts('ads_interests', 'interest', adsInterests);
+      // Call the RPC function to hash the code securely on the server and insert records
+      const { error: rpcError } = await supabase.rpc('save_user_data', {
+        p_user_code: userCode,
+        p_platform: selectedPlatform,
+        p_advertisers_using_data: advertisersUsingData,
+        p_advertisers_interacted_with: advertisersInteractedWith,
+        p_ads_interests: adsInterests
+      });
+
+      if (rpcError) throw rpcError;
 
       saveSuccess = true;
+      showCodePopup = true;
       unlockedPlatforms.update(p => ({ ...p, [selectedPlatform]: true }));
       platformData.update(d => ({
         ...d,
@@ -219,11 +213,47 @@
       isSaving = false;
     }
   };
+
+  const deleteUserData = async () => {
+    if (!deleteCode) {
+      deleteError = "Please enter a code to delete your data.";
+      return;
+    }
+    isDeleting = true;
+    deleteSuccess = false;
+    deleteError = "";
+
+    try {
+      const { error } = await supabase.rpc('delete_user_data', {
+        p_user_code: deleteCode
+      });
+      if (error) throw error;
+      deleteSuccess = true;
+    } catch (err) {
+      deleteError = err.message;
+    } finally {
+      isDeleting = false;
+    }
+  };
 </script>
 
+{#if showCodePopup}
+  <div class="modal-backdrop" style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); display: flex; justify-content: center; align-items: center; z-index: 1000; backdrop-filter: blur(4px);">
+    <div class="modal-content panel" style="max-width: 400px; text-align: center; border: 1px solid var(--accent-color);">
+      <h2 style="margin-bottom: 1rem; color: var(--success, #22c55e);">Success!</h2>
+      <p style="margin-bottom: 1rem;">Your data has been anonymously saved.</p>
+      <p style="margin-bottom: 0.5rem; color: #94a3b8; font-size: 0.9rem;">Keep this code safe. You can use it later to delete your data.</p>
+      <div style="background: rgba(255,255,255,0.05); padding: 1rem; border-radius: 0.5rem; font-family: monospace; font-size: 1.5rem; letter-spacing: 2px; margin-bottom: 1.5rem; color: var(--accent-color);">
+        {userCode}
+      </div>
+      <button style="width: 100%;" on:click={() => showCodePopup = false}>Close</button>
+    </div>
+  </div>
+{/if}
 
-
-<div class="panel" style="margin-bottom: 2rem;">
+<div style="display: flex; gap: 2rem; margin-bottom: 2rem; flex-wrap: wrap;">
+  <!-- Upload Area -->
+  <div class="panel" style="flex: 1; min-width: 300px; display: flex; flex-direction: column;">
   <label class="upload-area" for="folder-upload">
     <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-color); margin-bottom: 1rem;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
     {#if selectedPlatform === 'Facebook'}
@@ -273,6 +303,41 @@
       on:change={handleDirectoryUpload}
     />
   {/if}
+  </div>
+
+  <!-- Delete Data Area -->
+  <div class="panel" style="flex: 1; min-width: 300px; display: flex; flex-direction: column;">
+    <h3 style="margin-bottom: 1rem; color: #ef4444;">Delete My Data</h3>
+    <p style="margin-bottom: 1rem; color: #94a3b8; font-size: 0.9rem;">
+      Enter your anonymous code to permanently delete your data from our database.
+    </p>
+    <div style="margin-top: auto;">
+      <input 
+        type="text" 
+        bind:value={deleteCode} 
+        placeholder="Enter your 6-character code" 
+        style="width: 100%; padding: 0.75rem; margin-bottom: 1rem; border-radius: 0.5rem; border: 1px solid var(--panel-border); background: rgba(255,255,255,0.05); color: var(--text-color);"
+      />
+      <button 
+        on:click={deleteUserData} 
+        disabled={isDeleting}
+        style="width: 100%; background: #ef4444; border-color: #ef4444; color: white;"
+      >
+        {#if isDeleting}
+          Deleting...
+        {:else}
+          Delete Data
+        {/if}
+      </button>
+
+      {#if deleteSuccess}
+        <p style="color: var(--success, #22c55e); margin-top: 1rem; font-weight: 500; font-size: 0.9rem;">✓ Data deleted successfully.</p>
+      {/if}
+      {#if deleteError}
+        <p style="color: #ef4444; margin-top: 1rem; font-weight: 500; font-size: 0.9rem;">Error: {deleteError}</p>
+      {/if}
+    </div>
+  </div>
 </div>
 
 {#if isLoading}
