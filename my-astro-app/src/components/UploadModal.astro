@@ -1,0 +1,236 @@
+---
+interface Props {
+  platform: string;
+}
+
+const { platform } = Astro.props;
+---
+
+<div id="import-modal" class="modal-backdrop hidden" data-platform={platform}>
+  <div class="modal-content">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; border-bottom: 1px solid #000000; padding-bottom: 0.5rem;">
+      <h2 style="margin: 0;">Import {platform} Data</h2>
+      <button id="close-import-modal-btn">Close</button>
+    </div>
+
+    {platform === 'Facebook' && (
+      <div>
+        <h3>Instructions</h3>
+        
+        <div style="margin-bottom: 1.5rem;">
+          <h4>Step 1: Request Your Data from Facebook</h4>
+          <p>
+            To get started, you'll need to download a copy of your information directly from Facebook. 
+            You can access <strong>"Export your information"</strong> in the <strong>"Your information and permissions"</strong> section in  <strong>"Accounts Center"</strong>.
+          </p>
+          <p>
+            <a href="https://www.facebook.com/help/212802592074644" target="_blank" rel="noopener noreferrer">View Official Instructions &rarr;</a>
+          </p>
+          <figure style="margin: 1rem 0; border: 1px solid var(--border-color); padding: 0.5rem; display: inline-block;">
+            <img src="/fb_sc1.png" alt="Navigate to Settings & Privacy > Settings" style="max-width: 100%; height: auto; border: 1px solid var(--border-color);" />
+            <figcaption style="margin-top: 0.5rem; font-style: italic; font-size: 0.9rem; text-align: center;">Navigate to Settings & Privacy &rarr; Settings</figcaption>
+          </figure>
+        </div>
+
+        <div style="margin-bottom: 1.5rem;">
+          <h4>Step 2: Locate the Required Files</h4>
+          <p>
+            Once you have downloaded and extracted your Facebook data (in either HTML or JSON format), 
+            we are interested in 3 particular files related to ad tracking:
+          </p>
+          <ul>
+            <li><code>advertisers_using_your_activity_or_information</code></li>
+            <li><code>advertisers_you've_interacted_with</code></li>
+            <li><code>ad_preferences</code></li>
+          </ul>
+          <figure style="margin: 1rem 0; border: 1px solid var(--border-color); padding: 0.5rem; display: inline-block;">
+            <img src="/fb_sc2.png" alt="Select the specific files" style="max-width: 100%; height: auto; border: 1px solid var(--border-color);" />
+            <figcaption style="margin-top: 0.5rem; font-style: italic; font-size: 0.9rem; text-align: center;">Select the specific Ad Information files</figcaption>
+          </figure>
+          <p style="font-size: 0.9rem; font-style: italic; border-left: 3px solid var(--border-color); padding-left: 0.5rem; margin-bottom: 1.5rem;">
+            <strong>Note:</strong> If some of these files do not exist in your export, you can just upload what you have. It could be that the missing
+            file was empty. 
+          </p>
+        </div>
+
+        <div style="margin-bottom: 1.5rem;">
+          <h4>Step 3: Upload the Files</h4>
+          <label for="fb-file-upload"><strong>Select the 3 Ad Files:</strong></label>
+          <input type="file" id="fb-file-upload" multiple accept=".html,.json" style="margin-top: 0.5rem;" />
+        </div>
+      </div>
+    )}
+
+    {platform !== 'Facebook' && (
+      <div>
+        <h3>Instructions</h3>
+        <p>Select your downloaded {platform} data folder to extract your ad tracking profile.</p>
+        {platform === 'LinkedIn' && (
+          <p>
+            <a href="https://www.linkedin.com/help/linkedin/answer/a1339364/downloading-your-account-data" target="_blank" rel="noopener noreferrer">Need help downloading LinkedIn data? &rarr;</a>
+          </p>
+        )}
+        <div style="margin-top: 1.5rem; margin-bottom: 1.5rem;">
+          <label for="folder-upload"><strong>Select {platform} Folder:</strong></label>
+          <input type="file" id="folder-upload" webkitdirectory directory multiple style="margin-top: 0.5rem;" />
+        </div>
+      </div>
+    )}
+
+    <div id="upload-status" style="margin-bottom: 1rem; font-weight: bold;"></div>
+
+    <!-- Preview block -->
+    <div id="upload-preview" class="hidden">
+      <div class="panel" style="text-align: center;">
+        <h3>Data Extracted Successfully!</h3>
+        <p>Ready to save to your database.</p>
+        <button id="save-db-btn">Save to Database</button>
+      </div>
+
+      <div style="margin-top: 1.5rem;">
+        <h4>Preview:</h4>
+        <table style="font-size: 0.9rem;">
+          <thead>
+            <tr>
+              <th>Metric</th>
+              <th>Count</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Advertisers Using Data</td>
+              <td id="preview-using-count">0</td>
+            </tr>
+            <tr>
+              <td>Advertisers Interacted With</td>
+              <td id="preview-interacted-count">0</td>
+            </tr>
+            <tr>
+              <td>Ad Interests</td>
+              <td id="preview-interests-count">0</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  import { processFacebookData, saveFacebookData } from '../lib/backend/FacebookBackend.js';
+
+  const modal = document.getElementById('import-modal') as HTMLElement;
+  const platform = modal?.dataset.platform || '';
+
+  let extractedData = {
+    advertisersUsingData: [],
+    advertisersInteractedWith: [],
+    adsInterests: []
+  };
+
+  // Close modal
+  document.getElementById('close-import-modal-btn')?.addEventListener('click', () => {
+    modal.classList.add('hidden');
+  });
+
+  // Open modal event
+  window.addEventListener('open-import-modal', ((e: CustomEvent) => {
+    if (e.detail?.platform === platform) {
+      modal.classList.remove('hidden');
+      resetModal();
+    }
+  }) as EventListener);
+
+  function resetModal() {
+    const statusEl = document.getElementById('upload-status');
+    if (statusEl) statusEl.textContent = '';
+    const previewEl = document.getElementById('upload-preview');
+    if (previewEl) previewEl.classList.add('hidden');
+    
+    const fbUpload = document.getElementById('fb-file-upload') as HTMLInputElement;
+    if (fbUpload) fbUpload.value = '';
+    const generalUpload = document.getElementById('folder-upload') as HTMLInputElement;
+    if (generalUpload) generalUpload.value = '';
+  }
+
+  // Handle FB File Upload
+  document.getElementById('fb-file-upload')?.addEventListener('change', async (e) => {
+    const files = (e.target as HTMLInputElement).files;
+    if (!files || files.length === 0) return;
+
+    const statusEl = document.getElementById('upload-status');
+    if (statusEl) statusEl.textContent = 'Parsing files...';
+
+    try {
+      const result = await processFacebookData(files);
+      if (result.errorMsg) {
+        if (statusEl) statusEl.textContent = `Error: ${result.errorMsg}`;
+      } else {
+        extractedData.advertisersUsingData = result.advertisersUsingData;
+        extractedData.advertisersInteractedWith = result.advertisersInteractedWith;
+        extractedData.adsInterests = result.adsInterests;
+
+        if (statusEl) statusEl.textContent = 'Parsing complete!';
+        
+        // Show preview
+        document.getElementById('preview-using-count')!.textContent = result.advertisersUsingData.length.toString();
+        document.getElementById('preview-interacted-count')!.textContent = result.advertisersInteractedWith.length.toString();
+        document.getElementById('preview-interests-count')!.textContent = result.adsInterests.length.toString();
+        document.getElementById('upload-preview')?.classList.remove('hidden');
+      }
+    } catch (err: any) {
+      if (statusEl) statusEl.textContent = `Error: ${err.message}`;
+    }
+  });
+
+  // General Folder Upload (for other platforms placeholders)
+  document.getElementById('folder-upload')?.addEventListener('change', (e) => {
+    const statusEl = document.getElementById('upload-status');
+    if (statusEl) {
+      statusEl.textContent = `${platform} parsing is currently a placeholder. Success mock.`;
+    }
+    extractedData = {
+      advertisersUsingData: ['Mock Advertiser 1', 'Mock Advertiser 2'],
+      advertisersInteractedWith: ['Mock Advertiser 3'],
+      adsInterests: ['Sample Interest A', 'Sample Interest B']
+    };
+    document.getElementById('preview-using-count')!.textContent = '2';
+    document.getElementById('preview-interacted-count')!.textContent = '1';
+    document.getElementById('preview-interests-count')!.textContent = '2';
+    document.getElementById('upload-preview')?.classList.remove('hidden');
+  });
+
+  // Save to DB
+  document.getElementById('save-db-btn')?.addEventListener('click', async () => {
+    const statusEl = document.getElementById('upload-status');
+    const userCode = localStorage.getItem('userCode') || '';
+    
+    if (statusEl) statusEl.textContent = 'Saving to database...';
+
+    try {
+      if (platform === 'Facebook') {
+        await saveFacebookData(userCode, platform, extractedData);
+      } else {
+        // Mock save
+        console.log(`Mock saving data for ${platform}`);
+      }
+
+      if (statusEl) statusEl.textContent = 'Saved successfully!';
+      
+      // Update local storage so it persists
+      const rawData = localStorage.getItem('platformData');
+      const platformData = rawData ? JSON.parse(rawData) : {};
+      platformData[platform] = extractedData;
+      localStorage.setItem('platformData', JSON.stringify(platformData));
+
+      // Notify dashboard to re-render
+      window.dispatchEvent(new CustomEvent('platform-data-updated', { detail: { platform } }));
+
+      setTimeout(() => {
+        modal.classList.add('hidden');
+      }, 1000);
+    } catch (err: any) {
+      if (statusEl) statusEl.textContent = `Save failed: ${err.message}`;
+    }
+  });
+</script>

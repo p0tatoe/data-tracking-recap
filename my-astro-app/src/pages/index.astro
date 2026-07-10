@@ -1,0 +1,44 @@
+---
+import MainLayout from '../layouts/MainLayout.astro';
+import Dashboard from '../components/Dashboard.astro';
+import UploadModal from '../components/UploadModal.astro';
+import DeleteModal from '../components/DeleteModal.astro';
+---
+
+<MainLayout title="What Does Big Data Have On Us?" activePlatform="Facebook">
+  <div class="panel">
+    <h2>Review: Exporting Data from Facebook</h2>
+    <p>
+      <a href="https://www.facebook.com/help/212802592074644" target="_blank" rel="noopener noreferrer">Official Instructions</a>
+      <br /><br />
+      <a href="https://accountscenter.facebook.com/info_and_permissions/dyi" target="_blank" rel="noopener noreferrer">Link to request your Facebook data</a>
+      <br /><br />
+      <strong>Overall Experience: 4.5/5</strong>
+      <br /><br />
+      The instructions given by Facebook are a bit confusing, since clicking the icon
+      redirects you to facebook.com. You need to either open facebook.com in another tab, or follow the link to the 
+      <a href="https://accountscenter.facebook.com" target="_blank" rel="noopener noreferrer"> Accounts Center</a>, skipping steps 1 and 2.
+      From the Accounts Center you can also request your data from Instagram and your Meta Account. The Meta account
+      export is not working for me right now, since it seems to be a new thing they are rolling out. The requests typically take a few hours 
+      to complete, and an email is sent to the email address your account is linked to. 
+      Since my Facebook account is linked to an email I never check, I didn't see the notification. 
+      For most users, I would recommend requesting the HTML version of the data dump. Facebook provides a 
+      start_here.html file that should help you explore your files locally. 
+
+      <br /><br />
+      I am particularly interested in advertising data. 
+      In this regard, Facebook provides the most informative report out of all the major platforms.
+      This information is stored in the <code>ads_information</code> folder. 
+      Within this folder, the <code>advertisers_using_your_activity_or_information</code> file was particularly interesting.
+      The <code>ad_preferences</code> file is also worth a look, since you can see what Facebook thinks your ad interests are. 
+      I found these interests to be somewhat inaccurate, which is either a good thing or a bad thing. 
+      I uploaded some of my advertising data onto this website for people to peruse. 
+      If you feel comfortable, you can also upload your ad data for everyone to see. 
+    </p>
+  </div>
+
+  <Dashboard platform="Facebook" />
+  
+  <UploadModal platform="Facebook" />
+  <DeleteModal />
+</MainLayout>

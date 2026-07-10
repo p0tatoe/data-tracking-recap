@@ -1,0 +1,93 @@
+---
+---
+
+<div id="delete-modal" class="modal-backdrop hidden">
+  <div class="modal-content">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; border-bottom: 1px solid #000000; padding-bottom: 0.5rem;">
+      <h2 style="margin: 0; color: #ef4444;">Delete My Data</h2>
+      <button id="close-delete-modal-btn">Close</button>
+    </div>
+
+    <p style="margin-bottom: 1.5rem; font-size: 0.9rem;">
+      Enter your anonymous code to permanently delete your data from our database.
+    </p>
+
+    <div style="margin-bottom: 1.5rem;">
+      <label for="delete-code-input"><strong>Your 6-character Code:</strong></label>
+      <input 
+        type="text" 
+        id="delete-code-input" 
+        placeholder="e.g. 4a2f8c" 
+        style="width: 100%; padding: 0.5rem; box-sizing: border-box; margin-top: 0.5rem;"
+      />
+    </div>
+
+    <div id="delete-status" style="margin-bottom: 1.5rem; font-weight: bold;"></div>
+
+    <button id="confirm-delete-btn" style="width: 100%; background: #ef4444; color: white;">
+      Delete Data
+    </button>
+  </div>
+</div>
+
+<script>
+  import { supabase } from '../lib/supabase.js';
+
+  const modal = document.getElementById('delete-modal') as HTMLElement;
+  const inputEl = document.getElementById('delete-code-input') as HTMLInputElement;
+
+  // Open modal event
+  window.addEventListener('open-delete-modal', () => {
+    modal.classList.remove('hidden');
+    const userCode = localStorage.getItem('userCode') || '';
+    if (inputEl) inputEl.value = userCode;
+    const statusEl = document.getElementById('delete-status');
+    if (statusEl) statusEl.textContent = '';
+  });
+
+  // Close modal
+  document.getElementById('close-delete-modal-btn')?.addEventListener('click', () => {
+    modal.classList.add('hidden');
+  });
+
+  // Confirm delete
+  document.getElementById('confirm-delete-btn')?.addEventListener('click', async () => {
+    const code = inputEl?.value?.trim();
+    const statusEl = document.getElementById('delete-status');
+
+    if (!code) {
+      if (statusEl) statusEl.textContent = 'Please enter a code.';
+      return;
+    }
+
+    if (statusEl) statusEl.textContent = 'Deleting records...';
+
+    try {
+      const { error } = await supabase.rpc('delete_user_data', {
+        p_user_code: code
+      });
+      if (error) throw error;
+
+      if (statusEl) statusEl.textContent = 'Data successfully deleted!';
+      
+      // If code deleted matches active user code, clear local active data
+      const activeCode = localStorage.getItem('userCode') || '';
+      if (code === activeCode) {
+        localStorage.removeItem('platformData');
+        
+        // Notify any active dashboards on the page to reset
+        const platforms = ['Facebook', 'LinkedIn', 'Amazon Ads', 'Acxiom', 'Oracle Advertising'];
+        platforms.forEach(p => {
+          window.dispatchEvent(new CustomEvent('platform-data-updated', { detail: { platform: p } }));
+        });
+      }
+
+      setTimeout(() => {
+        modal.classList.add('hidden');
+      }, 1500);
+
+    } catch (err: any) {
+      if (statusEl) statusEl.textContent = `Error: ${err.message}`;
+    }
+  });
+</script>
